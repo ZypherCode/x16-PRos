@@ -5,16 +5,26 @@ com_39h:
     call com_copy_path_from_caller
 
     push dx
+    push si
     push ds
     push es
-    mov dx, ax
-    mov ax, KERNEL_DATA_SEG
-    mov ds, ax
-    mov es, ax
-    mov ax, dx
+    mov dx, KERNEL_DATA_SEG
+    mov ds, dx
+    mov es, dx
+    mov word [cs:.code], 0x0003
+    call path_split
+    jc .gone
+    mov word [cs:.code], 0x0005
+    call dos_exact_dirname
+    mov ax, si
     call fs_create_directory
+.gone:
+    pushf
+    call path_restore
+    popf
     pop es
     pop ds
+    pop si
     pop dx
     jc .fail
 
@@ -24,7 +34,9 @@ com_39h:
     iret
 
 .fail:
-    mov ax, 0x0003
+    mov ax, [cs:.code]
     or word [bp+6], 1
     pop bp
     iret
+
+.code dw 0

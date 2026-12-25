@@ -5,12 +5,12 @@
   <td width="33%" align="center">
     <img src="screenshots/gui.png" width="100%"><br>
     <b>GUI.PLE</b><br>
-    Window manager: desktop with icons, draggable and resizable windows
+    Window manager: desktop with icons, taskbar, image wallpapers, draggable and resizable windows
   </td>
   <td width="33%" align="center">
-    <img src="screenshots/programs/GUI/SETTINGS.png" width="100%"><br>
-    <b>SETTINGS.PLE</b><br>
-    GUI settings: icon corners, label gap and wallpaper
+    <img src="screenshots/programs/GUI/NOTEPAD.png" width="100%"><br>
+    <b>NOTEPAD.PLE</b><br>
+    Simple text editor
   </td>
   <td width="33%" align="center">
     <img src="screenshots/programs/GUI/CALC.png" width="100%"><br>
@@ -33,6 +33,23 @@
     <img src="screenshots/programs/GUI/HELLO.png" width="100%"><br>
     <b>HELLO.PLE</b><br>
     Just another hello world :)
+  </td>
+</tr>
+<tr>
+  <td width="33%" align="center">
+    <img src="screenshots/programs/GUI/SETTINGS.png" width="100%"><br>
+    <b>SETTINGS.PLE</b><br>
+    GUI settings: icon corners, label gap, pattern and *.PCX image wallpapers
+  </td>
+  <td width="33%" align="center">
+    <img src="screenshots/programs/GUI/TASKMAN.png" width="100%"><br>
+    <b>TASKMAN.PLE</b><br>
+    Task manager with memory bar, pause/resume and kill
+  </td>
+  <td width="33%" align="center">
+    <img src="screenshots/programs/GUI/INFO.png" width="100%"><br>
+    <b>INFO.PLE</b><br>
+    About x16-PRos
   </td>
 </tr>
 <tr>
@@ -61,7 +78,7 @@
   <td width="33%" align="center">
     <img src="screenshots/programs/SETTINGS.png" width="100%"><br>
     <b>SETTINGS.BIN</b><br>
-    x16-PRos system settings: username, timezone and more
+    x16-PRos system settings: username, timezone, MS-DOS version and more
   </td>
   <td width="33%" align="center">
     <img src="screenshots/programs/LAUNCH.png" width="100%"><br>
@@ -255,5 +272,19 @@
     <b>TETRIS2.BIN</b><br>
     Tetris, but 2
   </td>
+</tr>
+</table>
+
+# Drivers
+
+<table>
+<tr>
+  <td width="33%" align="center">
+    <img src="screenshots/programs/XMS.png" width="100%"><br>
+    <b>XMS.PLE</b><br>
+    Extended memory driver
+  </td>
+  <td width="33%"></td>
+  <td width="33%"></td>
 </tr>
 </table>

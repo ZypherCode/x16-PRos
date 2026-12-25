@@ -10,11 +10,11 @@ DOSVARS_CON      equ 0x0060
 DOSVARS_CLOCK    equ 0x0074
 DOSVARS_DPB      equ 0x0090
 DOSVARS_CDS      equ 0x0280
-DOSVARS_SFT      equ 0x0420
+DOSVARS_SFT      equ 0x0440
 
 DEVHDR_LEN       equ 18
 
-DPB_LEN          equ 0x20
+DPB_LEN          equ 0x21
 DPB_DRIVE        equ 0x00
 DPB_UNIT         equ 0x01
 DPB_BPS          equ 0x02
@@ -26,15 +26,15 @@ DPB_ROOTENT      equ 0x09
 DPB_DATASEC      equ 0x0B
 DPB_MAXCLUS      equ 0x0D
 DPB_SPF          equ 0x0F
-DPB_DIRSEC       equ 0x10
-DPB_DRIVER       equ 0x12
-DPB_MEDIA        equ 0x16
-DPB_ACCESS       equ 0x17
-DPB_NEXT         equ 0x18
-DPB_LASTCLUS     equ 0x1C
-DPB_FREECLUS     equ 0x1E
+DPB_DIRSEC       equ 0x11
+DPB_DRIVER       equ 0x13
+DPB_MEDIA        equ 0x17
+DPB_ACCESS       equ 0x18
+DPB_NEXT         equ 0x19
+DPB_LASTCLUS     equ 0x1D
+DPB_FREECLUS     equ 0x1F
 
-CDS_LEN          equ 0x51
+CDS_LEN          equ 0x58
 CDS_PATH         equ 0x00
 CDS_FLAGS        equ 0x43
 CDS_DPB          equ 0x45
@@ -42,11 +42,12 @@ CDS_CLUSTER      equ 0x49
 CDS_ROOTOFF      equ 0x4F
 CDS_F_PHYSICAL   equ 0x4000
 
-SFT_ENTRY        equ 0x35
+SFT_ENTRY        equ 0x3B
 SFT_DEVS         equ 5
 SFT_COUNT        equ SFT_DEVS + DOSF_SLOTS
 SFT_FIRST        equ DOSVARS_SFT + 6
-DOSVARS_MCB      equ 0x0860
+DOSVARS_MCB      equ (SFT_FIRST + SFT_COUNT * SFT_ENTRY + 15) & ~15
+DOSVARS_SIZE     equ DOSVARS_MCB + 0x10
 
 SFTE_REFS        equ 0x00
 SFTE_MODE        equ 0x02
@@ -85,7 +86,7 @@ dosvars_init:
     call dosvars_seg
 
     xor di, di
-    mov cx, 2048
+    mov cx, DOSVARS_SIZE / 2
     xor ax, ax
     cld
     rep stosw
@@ -119,12 +120,14 @@ dosvars_init:
     call dosvars_devhdr
 
     mov di, DOSVARS_MCB
-    mov byte [es:di], 'Z'
+    mov byte [es:di], 'M'
     mov word [es:di + 1], 0x0008
-    mov word [es:di + 3], 0x0001
     mov ax, es
     add ax, DOSVARS_MCB >> 4
     mov [es:DOSVARS_SYSVARS - 2], ax
+    mov bx, DOSMEM_BASE - 1
+    sub bx, ax
+    mov [es:di + 3], bx
 
     mov word [es:DOSVARS_SFT], 0xFFFF
     mov word [es:DOSVARS_SFT + 2], 0xFFFF
@@ -208,19 +211,14 @@ dosvars_devhdr:
 
 dosvars_seg:
     push ax
-    push cx
-    mov ax, dosvars_block
-    mov cl, 4
-    shr ax, cl
-    mov cx, cs
-    add ax, cx
+    mov ax, DOSVARS_SEG
     mov es, ax
-    pop cx
     pop ax
     ret
 
-align 16
-dosvars_block times 4096 db 0
+%if (DOSVARS_SEG - DOSDATA_SEG) * 16 + DOSVARS_SIZE > DOSDATA_PARAS * 16
+%error "the DOS structures do not fit in the DOS data area"
+%endif
 
 ; ==================================================================
 ; DOSVARS_SYNC_DRIVES - refresh the DPB chain and the CDS array
@@ -260,23 +258,29 @@ dosvars_sync_drives:
 
     mov ax, [fs_fat_lba]
     mov [es:di + DPB_RESSEC], ax
-    mov byte [es:di + DPB_FATS], 2
+    mov al, [fs_num_fats]
+    mov [es:di + DPB_FATS], al
     mov ax, [fs_root_ents]
     mov [es:di + DPB_ROOTENT], ax
-    mov ax, [fs_clus_base]
+    mov ax, [fs_data_lba]
     mov [es:di + DPB_DATASEC], ax
     mov ax, [fs_total_clus]
     inc ax
     mov [es:di + DPB_MAXCLUS], ax
     mov ax, [fs_fat_secs]
-    mov [es:di + DPB_SPF], al
+    mov [es:di + DPB_SPF], ax
     mov ax, [fs_root_lba]
     mov [es:di + DPB_DIRSEC], ax
 
     mov word [es:di + DPB_DRIVER], DOSVARS_NUL
     mov ax, es
     mov [es:di + DPB_DRIVER + 2], ax
-    mov byte [es:di + DPB_MEDIA], 0xF0
+    mov al, 0xF0
+    cmp bl, 2
+    jb .dpb_media_set
+    mov al, 0xF8
+.dpb_media_set:
+    mov [es:di + DPB_MEDIA], al
     mov byte [es:di + DPB_ACCESS], 0
     mov word [es:di + DPB_LASTCLUS], 2
     mov word [es:di + DPB_FREECLUS], 0xFFFF
@@ -328,13 +332,15 @@ dosvars_sync_drives:
     mov ax, es
     mov [es:di + CDS_DPB + 2], ax
 
-    mov al, [current_drive_char]
-    sub al, 'A'
-    xor ah, ah
-    cmp ax, bx
+    mov al, bl
+    add al, 'A'
+    call dosvars_drive_present
+    jc .cds_done
+    mov word [es:di + CDS_FLAGS], CDS_F_PHYSICAL
+
+    cmp al, [current_drive_char]
     jne .cds_done
 
-    mov word [es:di + CDS_FLAGS], CDS_F_PHYSICAL
     mov ax, [current_dir_cluster]
     mov [es:di + CDS_CLUSTER], ax
     call dosvars_cds_path
@@ -347,6 +353,30 @@ dosvars_sync_drives:
     pop es
     pop ds
     popa
+    ret
+
+dosvars_drive_present:
+    push cx
+    push si
+    mov si, drives_table
+    xor cx, cx
+    mov cl, [drive_count]
+.chk:
+    jcxz .no
+    cmp [si], al
+    je .yes
+    add si, 3
+    dec cx
+    jmp .chk
+.yes:
+    pop si
+    pop cx
+    clc
+    ret
+.no:
+    pop si
+    pop cx
+    stc
     ret
 
 dosvars_cds_path:
@@ -475,7 +505,9 @@ dosvars_sync_sft:
     test byte [si + DF_FLAGS], DFF_USED
     jz .next
 
-    mov word [es:di + SFTE_REFS], 1
+    mov al, [si + DF_REFS]
+    mov ah, 0
+    mov [es:di + SFTE_REFS], ax
     mov word [es:di + SFTE_MODE], 2
     mov byte [es:di + SFTE_ATTR], 0x20
     mov al, [current_drive_char]

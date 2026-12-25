@@ -27,6 +27,14 @@ find_resolve_dir:
     push dx
     push di
 
+    mov si, com_path_buffer
+    call dos_path_drive
+    jc .no_drive
+    mov [cs:find_back_drive], al
+    mov al, [current_drive_char]
+    mov [cs:find_drive], al
+
+    push si
     mov ax, [current_dir_cluster]
     mov [cs:find_saved_cluster], ax
     push ds
@@ -36,22 +44,8 @@ find_resolve_dir:
     mov cx, 64
     cld
     rep movsb
+    pop si
 
-    mov si, com_path_buffer
-
-    cmp byte [si + 1], ':'
-    jne .no_drive
-    mov al, [si]
-    cmp al, 'a'
-    jb .letter_ready
-    cmp al, 'z'
-    ja .letter_ready
-    sub al, 'a' - 'A'
-.letter_ready:
-    cmp al, [current_drive_char]
-    jne .fail
-    add si, 2
-.no_drive:
     cmp byte [si], '\'
     je .from_root
     cmp byte [si], '/'
@@ -101,6 +95,8 @@ find_resolve_dir:
     cld
     rep movsb
     pop si
+    mov al, [cs:find_back_drive]
+    call dos_drive_back
 
     pop di
     pop dx
@@ -112,6 +108,9 @@ find_resolve_dir:
 
 .fail:
     call .restore_only
+    mov al, [cs:find_back_drive]
+    call dos_drive_back
+.no_drive:
     pop di
     pop dx
     pop cx
@@ -135,6 +134,8 @@ find_resolve_dir:
     ret
 
 find_dir_cluster    dw 0
+find_drive          db 0
+find_back_drive     db 0
 find_saved_cluster  dw 0
 find_saved_path     times 64 db 0
 
@@ -289,6 +290,15 @@ find_make_template:
 ; ==================================================================
 find_step:
     push ax
+    mov al, [cs:find_drive]
+    call dos_drive_select
+    call find_step_here
+    call dos_drive_back
+    pop ax
+    ret
+
+find_step_here:
+    push ax
     push bx
     push cx
     push dx
@@ -373,13 +383,18 @@ find_entry_at:
 
     cmp ax, [fs_root_ents]
     jae .past_end
-    push ax
-    call fs_read_root_dir
-    pop ax
+    mov bx, ax
+    and bx, 0x000F
+    mov cl, 4
+    shr ax, cl
+    add ax, [fs_root_lba]
+    xor dx, dx
+    call fs_read_buf
+    jc .past_end
     mov cl, 5
-    shl ax, cl
+    shl bx, cl
     mov si, disk_buffer
-    add si, ax
+    add si, bx
     jmp .ok
 
 .subdir:
@@ -389,34 +404,17 @@ find_entry_at:
     and bx, 0x0F
     mov [cs:find_slot], bx
 
-    push ax
+    mov cx, ax
     mov ax, [cs:find_dir_cluster]
     call fs_cluster_lba
-    mov [cs:find_lba], ax
-    pop ax
-
-    mov cx, ax
-    test cx, cx
-    jz .sector_ready
+    jcxz .sector_ready
 .advance:
-    mov ax, [cs:find_lba]
-    call fs_next_dir_sector
+    call fs_subdir_next_lba
     jc .past_end
-    mov [cs:find_lba], ax
     loop .advance
 
 .sector_ready:
-    mov ax, [cs:find_lba]
-    call fs_convert_l2hts
-    mov bx, disk_buffer
-    push es
-    mov ax, ds
-    mov es, ax
-    mov ah, 2
-    mov al, 1
-    stc
-    int 13h
-    pop es
+    call fs_read_buf
     jc .past_end
 
     mov si, [cs:find_slot]

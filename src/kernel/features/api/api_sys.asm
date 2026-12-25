@@ -8,6 +8,11 @@
 ;   0x01: Allocate memory (BX = bytes; returns AX = segment, CF on fail)
 ;   0x02: Free memory (AX = segment; CF on unknown segment)
 ;   0x03: Get free bytes (returns DX:AX = free bytes)
+;   0x04: Reserve resident memory at the top of conventional memory
+;         (BX = paragraphs, rounded up to whole KiB; returns AX = segment,
+;         CF on fail)
+;   0x05: Release resident memory (BX = segment from 0x04, must be the
+;         lowest reserved block; CF on fail)
 ;   0x10: Execute PLE program foreground (SI = filename, CF on load failure)
 ;   0x11: Execute PLE program background (SI = filename; returns AX = task id, CF on load / no-slot failure)
 ;   0x12: Terminate current task (does not return)
@@ -19,13 +24,15 @@
 ;   0x17: Query task slot (BL = id; OUT AL = state, AH = flags, CX = base_seg
 ;         (kernel's CS for slot 0), DL = parent id (0xFF = none);
 ;         CF on bad id)
-;         States: 0=free, 1=ready, 2=running, 3=sleeping
-;         Flags : bit0=background, bit7=kernel
+;         States: 0=free, 1=ready, 2=running, 3=sleeping, 4=waiting, 5=paused
+;         Flags : bit0=background, bit1=paused, bit7=kernel
 ;   0x18: Kill task by id (BL = id; CF on failure -
 ;         cannot kill kernel slot, self, free slot, or bad id)
 ;   0x19: Copy task name into caller's buffer (BL = id, DI = dest offset
 ;         in caller's DS; buffer must be >= 16 bytes; result is
 ;         NUL-terminated; CF on bad id)
+;   0x1A: Pause or resume task (BL = id, AL = 1 pause / 0 resume;
+;         cannot change kernel slot, self, free slot, or bad id)
 ;   0x20: Mouse get state (returns AX=X, BX=Y, CL=buttons, CH=visible)
 ;   0x21: Mouse get text cell (returns AX=col, BX=row)
 ;   0x22: Mouse hide cursor
@@ -34,6 +41,7 @@
 ;   0x25: Mouse drag-select (AL = 1 enable, 0 disable)
 ;   0x26: Set cursor shape (AL = 0 arrow, 1 resize)
 ;   0x34: Reparent a task (BL = task id, BH = new parent id; CF on a bad or free task id)
+;   0x35: Reload SYSTEM.CFG from the system drive root
 ; ==================================================================
 
 [BITS 16]
@@ -83,6 +91,8 @@ int23_handler:
     je .task_kill
     cmp ah, 0x19
     je .task_get_name
+    cmp ah, 0x1A
+    je .task_set_paused
 
     cmp ah, 0x00
     je .get_version
@@ -92,6 +102,10 @@ int23_handler:
     je .mem_free_sys
     cmp ah, 0x03
     je .mem_get_free_sys
+    cmp ah, 0x04
+    je .res_alloc
+    cmp ah, 0x05
+    je .res_free
     cmp ah, 0x20
     je .mouse_get_state
     cmp ah, 0x21
@@ -108,7 +122,14 @@ int23_handler:
     je .mouse_set_cursor
     cmp ah, 0x34
     je .task_reparent
+    cmp ah, 0x35
+    je .reload_sys_cfg
     stc
+    jmp .done
+
+.reload_sys_cfg:
+    call load_system_cfg
+    clc
     jmp .done
 
 .get_version:
@@ -147,6 +168,42 @@ int23_handler:
     mov [bp+18], ax
     mov [bp+14], dx
     clc
+    jmp .done
+
+.res_alloc:
+    add bx, 0x003F
+    jc .res_alloc_fail
+    and bx, 0xFFC0
+    jz .res_alloc_fail
+    mov dx, [dosmem_top_seg]
+    call mem_alloc_top
+    jc .res_alloc_fail
+    mov [dosmem_top_seg], ax
+    call api_sys_sync_bda
+    mov bp, sp
+    mov [bp+18], ax
+    clc
+    jmp .done
+.res_alloc_fail:
+    mov bp, sp
+    mov word [bp+18], 0
+    stc
+    jmp .done
+
+.res_free:
+    mov ax, bx
+    cmp ax, [dosmem_top_seg]
+    jne .res_free_fail
+    call mem_block_size
+    jc .res_free_fail
+    call mem_free
+    jc .res_free_fail
+    add [dosmem_top_seg], bx
+    call api_sys_sync_bda
+    clc
+    jmp .done
+.res_free_fail:
+    stc
     jmp .done
 
 .exec_ple:
@@ -225,6 +282,10 @@ int23_handler:
 
 .task_kill:
     call sched_task_kill
+    jmp .done
+
+.task_set_paused:
+    call sched_task_set_paused
     jmp .done
 
 .task_get_name:
@@ -357,6 +418,22 @@ int23_handler:
     pop ds
     popa
     iret
+
+; ==================================================================
+; api_sys_sync_bda -- publish the top of conventional memory in the BDA word INT 0x12 returns
+; IN : [dosmem_top_seg] = new top segment
+; ==================================================================
+api_sys_sync_bda:
+    push ax
+    push es
+    mov ax, 0x0040
+    mov es, ax
+    mov ax, [dosmem_top_seg]
+    shr ax, 6
+    mov [es:0x0013], ax
+    pop es
+    pop ax
+    ret
 
 ; ==================================================================
 ; copy_caller_string_si_23 -- copy NUL-terminated string from

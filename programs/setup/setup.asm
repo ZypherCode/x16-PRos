@@ -97,22 +97,22 @@ setup:
     call string_move_cursor
 
     ; Get username input
-    mov di, 43008
+    mov di, setup_input_buf
     mov byte [di], 0
     mov ax, di
     mov cx, SETUP_FIELD_MAX
     call string_input_string
 
-    mov byte [43008 + 31], 0
+    mov byte [setup_input_buf + 31], 0
 
     ; Check length
-    mov si, 43008
+    mov si, setup_input_buf
     call string_string_length
     cmp ax, 0
     je .skip_copy_user
 
     ; Copy input to 'user' variable
-    mov si, 43008
+    mov si, setup_input_buf
     mov di, user
     mov cx, 31
     call string_string_copy
@@ -164,20 +164,20 @@ setup:
     mov dl, 5
     call string_move_cursor
 
-    mov di, 43008
+    mov di, setup_input_buf
     mov byte [di], 0
     mov ax, di
     mov cx, SETUP_FIELD_MAX
     call string_input_string
 
-    mov byte [43008 + 31], 0
+    mov byte [setup_input_buf + 31], 0
 
-    mov si, 43008
+    mov si, setup_input_buf
     call string_string_length
     cmp ax, 0
     je .encrypt_pass ; use default empty pass
 
-    mov si, 43008
+    mov si, setup_input_buf
     mov di, password
     mov cx, 31
     call string_string_copy
@@ -226,20 +226,20 @@ setup:
     mov dl, 5
     call string_move_cursor
 
-    mov di, 43008
+    mov di, setup_input_buf
     mov byte [di], 0
     mov ax, di
     mov cx, SETUP_FIELD_MAX
     call string_input_string
 
-    mov byte [43008 + 31], 0
+    mov byte [setup_input_buf + 31], 0
 
-    mov si, 43008
+    mov si, setup_input_buf
     call string_string_length
     cmp ax, 0
     je .save_timezone
 
-    mov si, 43008
+    mov si, setup_input_buf
     mov di, timezone
     mov cx, 31
     call string_string_copy
@@ -283,13 +283,13 @@ setup:
     mov dl, 5
     call string_move_cursor
 
-    mov di, 43008
+    mov di, setup_input_buf
     mov byte [di], 0
     mov ax, di
     mov cx, SETUP_FIELD_MAX
     call string_input_string
 
-    mov si, 43008
+    mov si, setup_input_buf
     call string_to_int
     cmp ax, 0
     je .theme_default
@@ -323,7 +323,7 @@ setup:
 
 .save_theme:
     ; Copy to buffer
-    mov di, 43008
+    mov di, setup_input_buf
     push cx
     rep movsb
     pop cx
@@ -335,7 +335,7 @@ setup:
 
     mov ah, 0x03
     mov si, theme_cfg_file
-    mov bx, 43008
+    mov bx, setup_input_buf
     int 0x22
 
     mov ah, 0x0A
@@ -353,7 +353,7 @@ setup:
     mov si, setup_help_msg6
     int 0x21
 
-    mov dh, 12
+    mov dh, 17
     mov dl, 0
     call string_move_cursor
 
@@ -361,24 +361,36 @@ setup:
     mov si, setup_prompt_prompt
     int 0x21
 
-    mov dh, 14
+    mov dh, 19
     mov dl, 5
     call string_move_cursor
 
-    mov di, 43008
+    mov di, setup_input_buf
     mov byte [di], 0
     mov ax, di
     mov cx, SETUP_FIELD_MAX
     call string_input_string
 
-    mov si, 43008
+    mov si, setup_input_buf
     call string_to_int
+
     cmp ax, 0
     je .prompt_default
     cmp ax, 2
     je .prompt_fancy
     cmp ax, 3
     je .prompt_unix
+    cmp ax, 4
+    je .prompt_cpp
+    cmp ax, 5
+    je .prompt_vmini
+    cmp ax, 6
+    je .prompt_mini
+    cmp ax, 7
+    je .prompt_dos
+    cmp ax, 8
+    je .prompt_debian
+
     jmp .prompt_default
 
 .prompt_default:
@@ -393,16 +405,36 @@ setup:
     mov si, prompt_option3
     jmp .save_prompt
 
+.prompt_cpp:
+    mov si, prompt_option4
+    jmp .save_prompt
+
+.prompt_vmini:
+    mov si, prompt_option5
+    jmp .save_prompt
+
+.prompt_mini:
+    mov si, prompt_option6
+    jmp .save_prompt
+
+.prompt_dos:
+    mov si, prompt_option7
+    jmp .save_prompt
+
+.prompt_debian:
+    mov si, prompt_option8
+    jmp .save_prompt
+
 .save_prompt:
-    mov di, 43008
+    mov di, setup_input_buf
     xor al, al
     mov cx, 64
     rep stosb
 
-    mov di, 43008
+    mov di, setup_input_buf
     call string_string_copy
 
-    mov ax, 43008
+    mov ax, setup_input_buf
     call string_string_length
     inc ax
     mov cx, ax
@@ -414,11 +446,23 @@ setup:
 
     mov ah, 0x03
     mov si, prompt_cfg_file
-    mov bx, 43008
+    mov bx, setup_input_buf
     int 0x22
 
     mov ah, 0x0A
     int 0x22
+
+    mov dh, 3
+    mov dl, 0
+    call string_move_cursor
+
+    mov ah, 0x01
+    mov si, setup_help_msg_clear
+    int 0x21
+
+    mov dh, 3
+    mov dl, 0
+    call string_move_cursor
 
     ; ========== PROGRAM SELECTION ==========
     mov al, SETUP_STAGE_PROGRAMS
@@ -444,23 +488,18 @@ setup:
     mov dl, 5
     call string_move_cursor
 
-    mov di, 43008
+    mov di, setup_input_buf
     mov byte [di], 0
     mov ax, di
     mov cx, SETUP_FIELD_MAX
     call string_input_string
 
-    mov si, 43008
+    mov si, setup_input_buf
     call string_to_int
-    cmp ax, 0
-    je .default_programs
     cmp ax, 2
     je .essential_programs
     cmp ax, 3
     je .minimal_programs
-    jmp .default_programs
-
-.default_programs:
     jmp .save_settings
 
 .essential_programs:
@@ -468,96 +507,21 @@ setup:
     mov si, bin_dir_name
     int 0x22
 
-    mov ah, 0x06
-    mov si, brainf_file
-    int 0x22
-    mov si, bchart_file
-    int 0x22
-    mov si, credits_file
-    int 0x22
-    mov si, hello_file
-    int 0x22
-    mov si, imfplay_file
-    int 0x22
-    mov si, mandel_file
-    int 0x22
-    mov si, mine_file
-    int 0x22
-    mov si, paint_file
-    int 0x22
-    mov si, piano_file
-    int 0x22
-    mov si, pong_file
-    int 0x22
-    mov si, space_file
-    int 0x22
-    mov si, tetris_file
-    int 0x22
-    mov si, chars_file
-    int 0x22
-
-    mov ah, 0x0A
-    int 0x22
-
-    jmp .save_settings
+    mov si, essential_remove_list
+    call remove_file_list
+    jmp .leave_bin_dir
 
 .minimal_programs:
     mov ah, 0x09
     mov si, bin_dir_name
     int 0x22
 
-    mov ah, 0x06
-    mov si, brainf_file
-    int 0x22
-    mov si, bchart_file
-    int 0x22
-    mov si, credits_file
-    int 0x22
-    mov si, hello_file
-    int 0x22
-    mov si, imfplay_file
-    int 0x22
-    mov si, mandel_file
-    int 0x22
-    mov si, mine_file
-    int 0x22
-    mov si, paint_file
-    int 0x22
-    mov si, piano_file
-    int 0x22
-    mov si, pong_file
-    int 0x22
-    mov si, space_file
-    int 0x22
-    mov si, tetris_file
-    int 0x22
-    mov si, theme_file
-    int 0x22
-    mov si, calc_file
-    int 0x22
-    mov si, clock_file
-    int 0x22
-    mov si, fetch_file
-    int 0x22
-    mov si, fnt_test_file
-    int 0x22
-    mov si, grep_file
-    int 0x22
-    mov si, hexedit_file
-    int 0x22
-    mov si, memory_file
-    int 0x22
-    mov si, procentc_file
-    int 0x22
-    mov si, snake_file
-    int 0x22
-    mov si, writer_file
-    int 0x22
-    mov si, chars_file
-    int 0x22
-    mov si, help_file
-    int 0x22
+    mov si, essential_remove_list
+    call remove_file_list
+    mov si, minimal_remove_list
+    call remove_file_list
 
+.leave_bin_dir:
     mov ah, 0x0A
     int 0x22
 
@@ -572,10 +536,10 @@ setup:
     int 0x22
 
     mov ah, 0x03
-    mov byte [43008], '0'
-    mov byte [43009], 0
+    mov byte [setup_input_buf], '0'
+    mov byte [setup_input_buf + 1], 0
     mov si, first_boot_file
-    mov bx, 43008
+    mov bx, setup_input_buf
     mov cx, 2
     int 0x22
 
@@ -616,6 +580,25 @@ setup:
     mov ah, 0x06
     int 0x21
 
+    ret
+
+remove_file_list:
+    push ax
+    push si
+    cld
+.next:
+    cmp byte [si], 0
+    je .done
+    mov ah, 0x06
+    int 0x22
+.skip:
+    lodsb
+    test al, al
+    jnz .skip
+    jmp .next
+.done:
+    pop si
+    pop ax
     ret
 
 setup_draw_stage_ui:
@@ -742,9 +725,14 @@ timezone             db '0', 0
 encrypted_pass       times 32 db 0
 
 ; Prompt options
-prompt_option1       db '[$username@PRos]$path> ', 0
-prompt_option2       db '%DA%C4%C4 $username $path%0A%C0%C4 %FE %10 ', 0
-prompt_option3       db '$username@pros:$path$ ', 0
+prompt_option1    db '[$username@PRos] $path> ', 0
+prompt_option2    db '%DA%C4%C4 $username $path%0A%C0%C4 %FE %10 ', 0
+prompt_option3    db '$username@pros:$path $ ', 0
+prompt_option4    db 'pros::$username; ', 0
+prompt_option5    db '%-', 0
+prompt_option6    db '$username $path> ', 0
+prompt_option7    db 'PRos\\> ', 0
+prompt_option8    db '$username@host:$path $ ', 0
 
 ; Theme data - Default
 theme_default_data:
@@ -826,31 +814,23 @@ theme_ocean_data:
     db '15,58,60,63', 0
 theme_ocean_size equ $ - theme_ocean_data
 
-; Program file names
-brainf_file        db 'BRAINF.BIN', 0
-bchart_file        db 'BCHART.BIN', 0
-calc_file          db 'CALC.BIN', 0
-chars_file         db 'CHARS.BIN', 0
-clock_file         db 'CLOCK.BIN', 0
-credits_file       db 'CREDITS.BIN', 0
-fetch_file         db 'FETCH.BIN', 0
-fnt_test_file      db 'FNT_TEST.BIN', 0
-grep_file          db 'GREP.BIN', 0
-hello_file         db 'HELLO.BIN', 0
-help_file          db 'HELP.BIN', 0
-hexedit_file       db 'HEXEDIT.BIN', 0
-imfplay_file       db 'IMFPLAY.BIN', 0
-mandel_file        db 'MANDEL.BIN', 0
-memory_file        db 'MEMORY.BIN', 0
-mine_file          db 'MINE.BIN', 0
-paint_file         db 'PAINT.BIN', 0
-piano_file         db 'PIANO.BIN', 0
-pong_file          db 'PONG.BIN', 0
-procentc_file      db 'PROCENTC.BIN', 0
-snake_file         db 'SNAKE.BIN', 0
-space_file         db 'SPACE.BIN', 0
-tetris_file        db 'TETRIS.BIN', 0
-theme_file         db 'THEME.BIN', 0
-writer_file        db 'WRITER.BIN', 0
+; Program removal tables for Essential [2] and Minimal [3] modes
+essential_remove_list:
+    db 'BCHART.BIN', 0, 'BRAINF.BIN', 0, 'CHARS.BIN', 0, 'CREDITS.BIN', 0
+    db 'EYE.BIN', 0, 'HELLO.BIN', 0, 'IMFPLAY.BIN', 0, 'MANDEL.BIN', 0
+    db 'MINE.BIN', 0, 'PAINT.BIN', 0, 'PIANO.BIN', 0, 'PONG.BIN', 0
+    db 'PROCENTC.BIN', 0, 'SNAKE.BIN', 0, 'SPACE.BIN', 0, 'TETRIS.BIN', 0
+    db 'TETRIS2.BIN', 0, 'WAVPLAY.BIN', 0
+    db 0
+
+minimal_remove_list:
+    db 'CALC.BIN', 0, 'CALENDAR.BIN', 0, 'CLOCK.BIN', 0, 'CPU.BIN', 0
+    db 'DLIST.BIN', 0, 'ED.BIN', 0, 'FDISK.BIN', 0, 'FETCH.BIN', 0
+    db 'FONT.BIN', 0, 'GREP.BIN', 0, 'HEAD.BIN', 0, 'HELP.BIN', 0
+    db 'HEXEDIT.BIN', 0, 'KILL.BIN', 0, 'LAUNCH.BIN', 0, 'MEMORY.BIN', 0
+    db 'PRASM.BIN', 0, 'PRINT.BIN', 0, 'PS.BIN', 0, 'SETTINGS.BIN', 0
+    db 'TAIL.BIN', 0, 'THEME.BIN', 0, 'TREE.BIN', 0, 'WRITER.BIN', 0
+    db 0
 
 setup_stage_current db 0
+setup_input_buf     times 256 db 0
